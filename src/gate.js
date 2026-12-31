@@ -224,13 +224,16 @@ async function closeWithComment(github, owner, repo, number, body) {
 
 async function handlePullRequest({ github, context, core, options }) {
   const { owner, repo } = context.repo;
-  const { action, pull_request: pr, sender } = context.payload;
+  const { action, pull_request: payloadPr, sender } = context.payload;
 
-  if (!pr) return { result: 'skipped', message: 'No pull request in the event payload.' };
+  if (!payloadPr) return { result: 'skipped', message: 'No pull request in the event payload.' };
   if (action !== 'opened' && action !== 'reopened') {
     return { result: 'skipped', message: `Ignoring pull request action "${action}".` };
   }
-  if (pr.state !== 'open') return { result: 'skipped', message: `PR #${pr.number} is not open.` };
+
+  // The run may start late (busy queue), so read the PR as it is now, not from the event.
+  const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: payloadPr.number });
+  if (pr.state !== 'open') return { result: 'skipped', message: `PR #${pr.number} is no longer open.` };
 
   const author = pr.user.login;
   const tag = `PR #${pr.number} by @${author}`;
