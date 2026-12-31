@@ -23,10 +23,19 @@ function notFound() {
 // permissions: { login: 'admin' | 'maintain' | 'write' | 'triage' | 'read' }
 // linked:      issues returned by GitHub's PR-to-issue links (GraphQL)
 // rest:        issues returned by the REST API, keyed by number
-function fakeGithub({ permissions = {}, linked = [], rest = {}, failClose = null, failPermission = null } = {}) {
+// pull:        the PR as pulls.get returns it at run time (defaults to the event payload's PR)
+function fakeGithub({
+  permissions = {},
+  linked = [],
+  rest = {},
+  pull = null,
+  failClose = null,
+  failPermission = null,
+} = {}) {
   const calls = { graphql: 0, comments: [], updates: [], addLabels: [], removeLabel: [] };
-  return {
+  const fake = {
     calls,
+    pull,
     graphql: async () => {
       calls.graphql += 1;
       return { repository: { pullRequest: { closingIssuesReferences: { nodes: linked } } } };
@@ -61,6 +70,7 @@ function fakeGithub({ permissions = {}, linked = [], rest = {}, failClose = null
         },
       },
       pulls: {
+        get: async () => ({ data: fake.pull }),
         update: async (args) => {
           calls.updates.push(args);
           return { data: {} };
@@ -68,6 +78,7 @@ function fakeGithub({ permissions = {}, linked = [], rest = {}, failClose = null
       },
     },
   };
+  return fake;
 }
 
 function fakeCore() {
@@ -162,6 +173,7 @@ function options(overrides = {}) {
 
 async function gate({ github = fakeGithub(), context = prContext(), opts = options() } = {}) {
   const core = fakeCore();
+  if (!github.pull) github.pull = context.payload?.pull_request;
   const outcome = await run({ github, context, core, options: opts });
   return { outcome, github, core };
 }
@@ -440,6 +452,27 @@ for (const action of ['synchronize', 'edited', 'labeled', 'ready_for_review']) {
     assert.equal(github.calls.updates.length, 0);
   });
 }
+
+test('does nothing when the PR was merged while the run was queued', async () => {
+  const context = prContext({ body: 'Fixes #5' });
+  const github = fakeGithub({
+    linked: [linkedIssue(5, { state: 'CLOSED', assignees: ['outsider'] })],
+    pull: { ...context.payload.pull_request, state: 'closed', merged: true },
+  });
+  const { outcome } = await gate({ github, context });
+  assert.equal(outcome.result, 'skipped');
+  assert.equal(github.calls.comments.length, 0);
+  assert.equal(github.calls.updates.length, 0);
+});
+
+test('reads the current description when it was edited while the run was queued', async () => {
+  const context = prContext({ body: '', base: 'feature' });
+  const github = fakeGithub({
+    rest: { 5: restIssue(5, { assignees: ['outsider'] }) },
+    pull: { ...context.payload.pull_request, body: 'Fixes #5' },
+  });
+  await assertPassed(gate({ github, context }));
+});
 
 test('ignores unrelated events', async () => {
   const { outcome } = await gate({ context: { eventName: 'push', repo: { owner: 'metacall', repo: 'core' }, payload: {} } });
