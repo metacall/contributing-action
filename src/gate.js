@@ -7,9 +7,10 @@
 const COMMENT_MARKER = '<!-- metacall/contributing-action -->';
 const WRITE_ROLES = new Set(['admin', 'maintain', 'write']);
 
-// "Fixes #12", "Fixes owner/repo#12" or "Fixes <issue URL>" (also Closes/Resolves).
+// "Fixes #12", "Fixes owner/repo#12" or "Fixes <issue URL>" (also Closes/Resolves), and
+// Part of / Refs / Tracked in for a PR that should not close its issue.
 const CLOSING_REFERENCE =
-  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)#|#)(\d+)\b/gi;
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part\s+of|refs?|tracked\s+in):?\s+(?:https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/|([\w.-]+\/[\w.-]+)#|#)(\d+)\b/gi;
 
 // Higher rank = closer to passing; its reason is the one shown.
 const RANK = { closed: 1, notReady: 2, notAssigned: 3 };
@@ -104,16 +105,17 @@ function buildComment(reason, options) {
   // Contributors cannot reopen a PR closed by the action, so ask for a new one.
   const nextStep = options.requireAssignee
     ? `To continue: comment on the issue and ask to be assigned. Once the issue is labeled ${labels} ` +
-      'and assigned to you, open a new PR with `Fixes #N` in its description.'
+      'and assigned to you, open a new PR with `Fixes #N` (or `Part of #N`) in its description.'
     : `To continue: ask on the issue for a maintainer to review it. Once the issue is labeled ${labels}, ` +
-      'open a new PR with `Fixes #N` in its description.';
+      'open a new PR with `Fixes #N` (or `Part of #N`) in its description.';
 
   const lines = [
     COMMENT_MARKER,
     `This PR was closed automatically because **${reason}**.`,
     '',
     'PRs from outside contributors must link an issue in this repository ' +
-      `(for example \`Fixes #123\` in the description) that is ${requirement}. ` +
+      `(for example \`Fixes #123\` in the description, or \`Part of #123\` if the PR should not close it) ` +
+      `that is ${requirement}. ` +
       'This is not a judgment on your contribution.',
     '',
     nextStep,

@@ -69,7 +69,7 @@ The action runs when a pull request is **opened** or **reopened**. Pushing new c
 | A linked issue is open, ready and (if required) assigned to the author | Passes |
 | Anything else, including draft PRs | Commented on and closed |
 
-Linked issues come from GitHub's own pull-request-to-issue links and from closing keywords in the PR description (`Fixes #12`, `Closes #12`, `Resolves #12`, `metacall/core#12` or the issue URL). The description matters for PRs that target a branch other than the default branch, where GitHub does not create the link. References to other repositories, references without a closing keyword (`Related to #12`) and keywords inside `<!-- -->` comments do not count.
+Linked issues come from GitHub's own pull-request-to-issue links and from keywords in the PR description: the closing keywords (`Fixes #12`, `Closes #12`, `Resolves #12`), and `Part of #12`, `Refs #12` or `Tracked in #12` for a PR that should not close the issue, such as one PR of several for a larger issue. Each also accepts `metacall/core#12` or the issue URL. The description matters for these non-closing references and for PRs that target a branch other than the default branch, where GitHub does not create the link. References to other repositories, references without one of these keywords (`Related to #12`) and keywords inside `<!-- -->` comments do not count.
 
 When several linked issues fail, the comment shows the reason that is closest to passing. The order is closed, then not ready, then not assigned.
 

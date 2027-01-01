@@ -177,6 +177,15 @@ test('ignores references without a closing keyword', () => {
   assert.deepEqual(parseClosingReferences('Related to #12, see #13', 'metacall/core'), []);
 });
 
+test('parses non-closing references for a PR that should not close its issue', () => {
+  const body = 'Part of #1\nrefs #2\nRef: #3\ntracked in #4.\nPART  OF metacall/core#5';
+  assert.deepEqual(parseClosingReferences(body, 'metacall/core'), [1, 2, 3, 4, 5]);
+});
+
+test('ignores non-closing keywords inside a longer word or without a reference', () => {
+  assert.deepEqual(parseClosingReferences('prefs #12, departs of #13, part of the fix', 'metacall/core'), []);
+});
+
 test('ignores keywords inside a longer word', () => {
   assert.deepEqual(parseClosingReferences('Prefixes #12', 'metacall/core'), []);
 });
@@ -250,7 +259,8 @@ test('buildComment includes the reason, the rules and the contributing link', ()
   assert.match(body, /\*\*the linked issue #3 is not assigned to you\*\*/);
   assert.match(body, /labeled `ready` by a maintainer, and assigned to you/);
   assert.match(body, /ask to be assigned/);
-  assert.match(body, /open a new PR with `Fixes #N`/);
+  assert.match(body, /open a new PR with `Fixes #N` \(or `Part of #N`\)/);
+  assert.match(body, /`Part of #123` if the PR should not close it/);
   assert.doesNotMatch(body, /reopen/);
   assert.match(body, /\[contributing guidelines\]\(https:\/\/github\.com\/metacall\/core/);
 });
@@ -392,6 +402,16 @@ test('passes without assignment when require-assignee is off', async () => {
 test('accepts any of several ready labels', async () => {
   const github = fakeGithub({ linked: [linkedIssue(5, { labels: ['Good First Issue'], assignees: ['outsider'] })] });
   await assertPassed(gate({ github, opts: options({ readyLabels: ['ready', 'good first issue'] }) }));
+});
+
+test('passes a PR that is part of a ready issue assigned to the author', async () => {
+  const github = fakeGithub({ rest: { 5: restIssue(5, { assignees: ['outsider'] }) } });
+  await assertPassed(gate({ github, context: prContext({ body: 'tracked in #5.' }) }));
+});
+
+test('a non-closing reference must still meet the issue rules', async () => {
+  const github = fakeGithub({ rest: { 5: restIssue(5, { labels: ['bug'], assignees: ['outsider'] }) } });
+  await assertClosed(gate({ github, context: prContext({ body: 'Part of #5' }) }), 'the linked issue #5 is not labeled `ready`');
 });
 
 test('falls back to the description when GitHub has no link (non-default branch)', async () => {
